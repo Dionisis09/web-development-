@@ -1,0 +1,171 @@
+generator client {
+	provider = "prisma-client-js"
+}
+
+datasource db {
+	provider = "sqlite"
+	url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+	STUDENT
+	PROFESSOR
+	SECRETARIAT
+}
+
+enum TopicStatus {
+	AVAILABLE
+	HIDDEN
+}
+
+enum ThesisStatus {
+	UNDER_ASSIGNMENT
+	ACTIVE
+	UNDER_EXAM
+	COMPLETED
+	CANCELED
+}
+
+enum InvitationStatus {
+	PENDING
+	ACCEPTED
+	DECLINED
+}
+
+enum CommitteeRole {
+	MEMBER1
+	MEMBER2
+}
+
+model User {
+	id           String   @id @default(cuid())
+	email        String   @unique
+	passwordHash String
+	role         UserRole
+	createdAt    DateTime @default(now())
+
+	student   Student?
+	professor Professor?
+}
+
+model Student {
+	id             String   @id @default(cuid())
+	am             String   @unique
+	firstName      String
+	lastName       String
+	address        String?
+	academicStatus String?
+	userId         String   @unique
+	createdAt      DateTime @default(now())
+
+	user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+	thesis Thesis?
+}
+
+model Professor {
+	id        String   @id @default(cuid())
+	code      String   @unique
+	firstName String
+	lastName  String
+	userId    String   @unique
+	createdAt DateTime @default(now())
+
+	user                 User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+	topics               Topic[]
+	supervisedTheses     Thesis[]               @relation("ThesisSupervisor")
+	committeeInvitations CommitteeInvitation[]
+	committeeMemberships CommitteeMember[]
+	grades               Grade[]
+}
+
+model Topic {
+	id             String      @id @default(cuid())
+	title          String
+	summary        String
+	descriptionUrl String?
+	status         TopicStatus @default(AVAILABLE)
+	supervisorId   String
+	createdAt      DateTime    @default(now())
+
+	supervisor Professor @relation(fields: [supervisorId], references: [id], onDelete: Cascade)
+	thesis     Thesis?
+}
+
+model Thesis {
+	id           String       @id @default(cuid())
+	studentId    String       @unique
+	supervisorId String
+	topicId      String       @unique
+	status       ThesisStatus @default(UNDER_ASSIGNMENT)
+	draftUrl     String?
+	createdAt    DateTime     @default(now())
+	updatedAt    DateTime     @updatedAt
+
+	student      Student                @relation(fields: [studentId], references: [id], onDelete: Cascade)
+	supervisor   Professor              @relation("ThesisSupervisor", fields: [supervisorId], references: [id], onDelete: Restrict)
+	topic        Topic                  @relation(fields: [topicId], references: [id], onDelete: Restrict)
+	members      CommitteeMember[]
+	invitations  CommitteeInvitation[]
+	grades       Grade[]
+	presentation PresentationDetails?
+}
+
+model CommitteeInvitation {
+	id          String           @id @default(cuid())
+	thesisId    String
+	professorId String
+	status      InvitationStatus @default(PENDING)
+	createdAt   DateTime         @default(now())
+
+	thesis    Thesis    @relation(fields: [thesisId], references: [id], onDelete: Cascade)
+	professor Professor @relation(fields: [professorId], references: [id], onDelete: Cascade)
+
+	@@unique([thesisId, professorId])
+}
+
+model CommitteeMember {
+	id          String        @id @default(cuid())
+	thesisId    String
+	professorId String
+	role        CommitteeRole
+	createdAt   DateTime      @default(now())
+
+	thesis    Thesis    @relation(fields: [thesisId], references: [id], onDelete: Cascade)
+	professor Professor @relation(fields: [professorId], references: [id], onDelete: Cascade)
+
+	@@unique([thesisId, professorId])
+}
+
+model Grade {
+	id          String   @id @default(cuid())
+	thesisId    String
+	professorId String
+	value       Float
+	comments    String?
+	createdAt   DateTime @default(now())
+	updatedAt   DateTime @updatedAt
+
+	thesis    Thesis    @relation(fields: [thesisId], references: [id], onDelete: Cascade)
+	professor Professor @relation(fields: [professorId], references: [id], onDelete: Cascade)
+
+	@@unique([thesisId, professorId])
+}
+
+model PresentationDetails {
+	id        String   @id @default(cuid())
+	thesisId  String   @unique
+	date      DateTime
+	room      String
+	title     String
+	createdAt DateTime @default(now())
+	updatedAt DateTime @updatedAt
+
+	thesis Thesis @relation(fields: [thesisId], references: [id], onDelete: Cascade)
+}
+
+model ImportLog {
+	id        String   @id @default(cuid())
+	type      String
+	payload   String
+	createdAt DateTime @default(now())
+}
